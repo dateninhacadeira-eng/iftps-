@@ -1,0 +1,64 @@
+name: Build iftp IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Gerar configuração do projeto
+        run: |
+          cat << 'EOF' > project.yml
+          name: iftp
+          options:
+            bundleIdPrefix: com.local
+          targets:
+            iftp:
+              type: application
+              platform: iOS
+              deploymentTarget: "15.0"
+              sources: [Sources]
+              info:
+                path: Info.plist
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.local.iftp
+                  PRODUCT_NAME: iftp
+                  CODE_SIGN_IDENTITY: ""
+                  CODE_SIGNING_REQUIRED: NO
+                  CODE_SIGNING_ALLOWED: NO
+          EOF
+
+      - name: Criar projeto Xcode
+        run: xcodegen generate
+
+      - name: Compilar aplicativo para iOS
+        run: |
+          xcodebuild -project iftp.xcodeproj \
+            -scheme iftp \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Empacotar iftp.ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/iftp.app Payload/
+          zip -r iftp.ipa Payload
+
+      - name: Disponibilizar iftp.ipa para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: iftp
+          path: iftp.ipa
